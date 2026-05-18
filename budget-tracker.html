@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Budget Tracker</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    :root {
+      --bg: #F1E9D2;
+      --text: #4A4A4A;
+      --card-bg: #FAF5E9;
+      --card-border: rgba(74,74,74,0.15);
+      --header-bg: #4A4A4A;
+      --header-text: #F1E9D2;
+      --over-red: #DA2C43;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #2C2A24;
+        --text: #E8DFC8;
+        --card-bg: #3A3830;
+        --card-border: rgba(232,223,200,0.12);
+        --header-bg: #1E1D19;
+        --header-text: #E8DFC8;
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 14px 16px;
+      padding-top: calc(14px + env(safe-area-inset-top));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .header h1 { font-size: 17px; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+    .add-btn {
+      background: var(--header-text);
+      color: var(--header-bg);
+      border: none;
+      border-radius: 50%;
+      width: 32px; height: 32px;
+      font-size: 22px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      transition: transform 0.15s;
+    }
+    .add-btn:active { transform: scale(0.93); }
+
+    /* ── Time Filter ── */
+    .time-filter {
+      display: flex;
+      gap: 6px;
+      padding: 12px 16px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .time-filter::-webkit-scrollbar { display: none; }
+    .tf-btn {
+      flex-shrink: 0;
+      padding: 5px 13px;
+      border-radius: 20px;
+      border: 1px solid var(--text);
+      background: transparent;
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s, color 0.15s;
+    }
+    .tf-btn.active {
+      background: var(--header-bg);
+      color: var(--header-text);
+      border-color: var(--header-bg);
+    }
+
+    /* ── Tabs ── */
+    .tab-bar {
+      display: flex;
+      border-bottom: 0.5px solid var(--card-border);
+      margin: 0 16px 16px;
+    }
+    .tab {
+      flex: 1;
+      padding: 10px;
+      text-align: center;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text);
+      opacity: 0.5;
+      border-bottom: 2px solid transparent;
+      transition: opacity 0.15s;
+    }
+    .tab.active { opacity: 1; border-bottom-color: var(--text); font-weight: 500; }
+
+    /* ── Sections ── */
+    .section { margin: 0 16px 16px; }
+    .section-title {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text);
+      opacity: 0.55;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      margin-bottom: 10px;
+    }
+
+    /* ── Chart Card ── */
+    .chart-card {
+      background: var(--card-bg);
+      border: 0.5px solid var(--card-border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .chart-wrap {
+      position: relative;
+      height: 220px;
+      width: 220px;
+      margin: 0 auto;
+    }
+    .chart-center {
+      position: absolute;
+      top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      pointer-events: none;
+    }
+    .chart-center .total { font-size: 22px; font-weight: 600; }
+    .chart-center .clabel { font-size: 11px; opacity: 0.6; margin-top: 2px; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+      justify-content: center;
+    }
+    .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+    /* ── Spend List ── */
+    .spend-list {
+      background: var(--card-bg);
+      border: 0.5px solid var(--card-border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .spend-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-bottom: 0.5px solid var(--card-border);
+    }
+    .spend-row:last-child { border-bottom: none; }
+    .spend-left { display: flex; align-items: center; gap: 10px; }
+    .spend-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+    .spend-name { font-size: 14px; }
+    .spend-right { display: flex; align-items: center; gap: 8px; }
+    .spend-amt { font-size: 14px; font-weight: 500; }
+    .over-badge {
+      background: var(--over-red);
+      color: #fff;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 10px;
+      letter-spacing: 0.03em;
+    }
+
+    /* ── Budget List ── */
+    .budget-list {
+      background: var(--card-bg);
+      border: 0.5px solid var(--card-border);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .budget-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 0.5px solid var(--card-border);
+    }
+    .budget-row:last-child { border-bottom: none; }
+    .budget-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+    .budget-name { font-size: 13px; flex: 1; }
+    .budget-input {
+      width: 85px;
+      border: 0.5px solid var(--card-border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 13px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      text-align: right;
+    }
+    .budget-input:focus { outline: none; border-color: var(--text); }
+
+    /* ── Empty State ── */
+    .empty-state { text-align: center; padding: 32px 16px; opacity: 0.45; font-size: 13px; }
+
+    /* ── Modal ── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      z-index: 100;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--bg);
+      border-radius: 22px 22px 0 0;
+      padding: 20px 20px calc(32px + env(safe-area-inset-bottom));
+      width: 100%;
+      max-width: 480px;
+      animation: slideUp 0.25s ease;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .modal-handle {
+      width: 40px; height: 4px;
+      background: rgba(74,74,74,0.25);
+      border-radius: 2px;
+      margin: 0 auto 18px;
+    }
+    .modal-title { font-size: 17px; font-weight: 600; margin-bottom: 18px; }
+    .modal label {
+      font-size: 12px;
+      opacity: 0.6;
+      display: block;
+      margin-bottom: 5px;
+      margin-top: 14px;
+    }
+    .modal input, .modal select, .modal textarea {
+      width: 100%;
+      border: 0.5px solid rgba(74,74,74,0.3);
+      border-radius: 11px;
+      padding: 11px 13px;
+      font-size: 16px;
+      background: var(--card-bg);
+      color: var(--text);
+      font-family: inherit;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    .modal textarea { resize: none; }
+    .modal input:focus, .modal select:focus, .modal textarea:focus {
+      outline: none;
+      border-color: var(--text);
+    }
+    .modal-actions { display: flex; gap: 10px; margin-top: 22px; }
+    .btn-cancel {
+      flex: 1; padding: 13px;
+      border: 0.5px solid rgba(74,74,74,0.3);
+      border-radius: 11px;
+      background: transparent;
+      color: var(--text);
+      font-size: 15px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-save {
+      flex: 2; padding: 13px;
+      border: none;
+      border-radius: 11px;
+      background: var(--header-bg);
+      color: var(--header-text);
+      font-size: 15px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: 600;
+    }
+    .btn-cancel:active { opacity: 0.7; }
+    .btn-save:active { opacity: 0.85; }
+
+    /* ── Budget helper note ── */
+    .budget-note {
+      font-size: 11px;
+      opacity: 0.5;
+      margin-bottom: 10px;
+      line-height: 1.5;
+    }
+
+    #budgets-section { display: none; }
+  </style>
+</head>
+<body>
+
+<div id="app">
+  <div class="header">
+    <h1><i class="ti ti-wallet"></i> Budget Tracker</h1>
+    <button class="add-btn" onclick="openModal()" aria-label="Add purchase">+</button>
+  </div>
+
+  <div class="time-filter" role="group" aria-label="Time period">
+    <button class="tf-btn active" onclick="setFilter('month', this)">This month</button>
+    <button class="tf-btn" onclick="setFilter('3mo', this)">3 months</button>
+    <button class="tf-btn" onclick="setFilter('6mo', this)">6 months</button>
+    <button class="tf-btn" onclick="setFilter('year', this)">1 year</button>
+    <button class="tf-btn" onclick="setFilter('all', this)">All time</button>
+  </div>
+
+  <div class="tab-bar">
+    <div class="tab active" onclick="showTab('overview', this)">Overview</div>
+    <div class="tab" onclick="showTab('budgets', this)">Budgets</div>
+  </div>
+
+  <!-- Overview -->
+  <div id="overview-section">
+    <div class="section">
+      <div class="chart-card">
+        <div class="chart-wrap">
+          <canvas id="pieChart" role="img" aria-label="Spending by category donut chart"></canvas>
+          <div class="chart-center">
+            <div class="total" id="totalAmt">$0.00</div>
+            <div class="clabel" id="periodLabel">this month</div>
+          </div>
+        </div>
+        <div class="legend" id="legend"></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Spending breakdown</div>
+      <div class="spend-list" id="spendList">
+        <div class="empty-state">No purchases yet — tap + to add one.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Budgets -->
+  <div id="budgets-section">
+    <div class="section">
+      <div class="section-title">Monthly budget limits</div>
+      <p class="budget-note">Set a monthly limit per category. Budgets scale automatically for multi-month views.</p>
+      <div class="budget-list" id="budgetList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Purchase Modal -->
+<div class="modal-overlay" id="modalOverlay" role="dialog" aria-modal="true" aria-label="Add purchase">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Add purchase</div>
+
+    <label for="amtInput">Amount ($)</label>
+    <input type="number" id="amtInput" placeholder="0.00" min="0" step="0.01" inputmode="decimal">
+
+    <label for="catSelect">Category</label>
+    <select id="catSelect"></select>
+
+    <label for="noteInput">Note</label>
+    <textarea id="noteInput" rows="1" placeholder="Optional note..."></textarea>
+
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-save" onclick="savePurchase()">Add purchase</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── Data ──────────────────────────────────────────────────────────────────
+
+  const CATS = [
+    { name: 'Housing',         color: '#50C878' },
+    { name: 'Transportation',  color: '#BE5103' },
+    { name: 'Household',       color: '#CD1C18' },
+    { name: 'Personal',        color: '#1560BD' },
+    { name: 'Food & Beverage', color: '#FFED29' },
+    { name: 'Vice',            color: '#DA2C43' },
+    { name: 'Debt',            color: '#568203' },
+    { name: 'Income',          color: '#EC5800' },
+  ];
+
+  let purchases = JSON.parse(localStorage.getItem('bgt_purchases') || '[]');
+  let budgets   = JSON.parse(localStorage.getItem('bgt_budgets')   || '{}');
+  let currentFilter = 'month';
+  let pieChart = null;
+
+  function saveData() {
+    localStorage.setItem('bgt_purchases', JSON.stringify(purchases));
+    localStorage.setItem('bgt_budgets',   JSON.stringify(budgets));
+  }
+
+  // ── Filtering ─────────────────────────────────────────────────────────────
+
+  function getFiltered() {
+    const now = new Date();
+    if (currentFilter === 'month') {
+      return purchases.filter(p => {
+        const d = new Date(p.date);
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+      });
+    }
+    const monthsBack = { '3mo': 3, '6mo': 6, 'year': 12 }[currentFilter];
+    if (monthsBack) {
+      const cutoff = new Date(now.getFullYear(), now.getMonth() - (monthsBack - 1), 1);
+      return purchases.filter(p => new Date(p.date) >= cutoff);
+    }
+    return [...purchases]; // all time
+  }
+
+  function getMonthCount() {
+    const map = { 'month': 1, '3mo': 3, '6mo': 6, 'year': 12 };
+    if (map[currentFilter]) return map[currentFilter];
+    // all time: count distinct months
+    if (!purchases.length) return 1;
+    const dates = purchases.map(p => new Date(p.date));
+    const min = new Date(Math.min(...dates));
+    const max = new Date(Math.max(...dates));
+    return Math.max(1, (max.getFullYear() - min.getFullYear()) * 12 + (max.getMonth() - min.getMonth()) + 1);
+  }
+
+  function periodLabel() {
+    const labels = { 'month': 'this month', '3mo': 'last 3 months', '6mo': 'last 6 months', 'year': 'last 12 months', 'all': 'all time' };
+    return labels[currentFilter] || 'this month';
+  }
+
+  // ── Aggregation ───────────────────────────────────────────────────────────
+
+  function aggregateByCat(data) {
+    const totals = {};
+    CATS.forEach(c => { totals[c.name] = 0; });
+    data.forEach(p => { if (totals[p.cat] !== undefined) totals[p.cat] += p.amount; });
+    return totals;
+  }
+
+  // ── Render ────────────────────────────────────────────────────────────────
+
+  function render() {
+    const data = getFiltered();
+    const totals = aggregateByCat(data);
+    const total = Object.values(totals).reduce((a, b) => a + b, 0);
+    const monthCount = getMonthCount();
+    const hasData = Object.values(totals).some(v => v > 0);
+
+    // Header totals
+    document.getElementById('totalAmt').textContent = '$' + total.toFixed(2);
+    document.getElementById('periodLabel').textContent = periodLabel();
+
+    // Pie chart
+    if (pieChart) { pieChart.destroy(); pieChart = null; }
+    const ctx = document.getElementById('pieChart').getContext('2d');
+    pieChart = new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: CATS.map(c => c.name),
+        datasets: [{
+          data: hasData ? CATS.map(c => totals[c.name]) : [1],
+          backgroundColor: hasData ? CATS.map(c => c.color) : ['rgba(74,74,74,0.12)'],
+          borderWidth: 2,
+          borderColor: getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#F1E9D2',
+          hoverOffset: 8,
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '62%',
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            enabled: hasData,
+            callbacks: { label: ctx => ' $' + ctx.parsed.toFixed(2) }
+          }
+        },
+      }
+    });
+
+    // Legend
+    const leg = document.getElementById('legend');
+    leg.innerHTML = '';
+    CATS.forEach(c => {
+      if (!hasData || totals[c.name] > 0) {
+        const pct = total > 0 ? ((totals[c.name] / total) * 100).toFixed(0) : 0;
+        const item = document.createElement('span');
+        item.className = 'legend-item';
+        item.innerHTML = `<span class="legend-dot" style="background:${c.color}"></span>${c.name} ${pct}%`;
+        leg.appendChild(item);
+      }
+    });
+
+    // Spend list (sorted by amount desc)
+    const sorted = CATS
+      .map(c => ({ name: c.name, color: c.color, amt: totals[c.name] }))
+      .filter(r => r.amt > 0)
+      .sort((a, b) => b.amt - a.amt);
+
+    const list = document.getElementById('spendList');
+    if (!sorted.length) {
+      list.innerHTML = '<div class="empty-state">No purchases yet — tap + to add one.</div>';
+    } else {
+      list.innerHTML = sorted.map(r => {
+        const budget = budgets[r.name] ? parseFloat(budgets[r.name]) : null;
+        const effectiveBudget = budget !== null ? budget * monthCount : null;
+        const over = effectiveBudget !== null && r.amt > effectiveBudget;
+        return `<div class="spend-row">
+          <div class="spend-left">
+            <span class="spend-dot" style="background:${r.color}"></span>
+            <span class="spend-name">${r.name}</span>
+          </div>
+          <div class="spend-right">
+            <span class="spend-amt">$${r.amt.toFixed(2)}</span>
+            ${over ? '<span class="over-badge">OVER BUDGET</span>' : ''}
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    renderBudgets();
+  }
+
+  function renderBudgets() {
+    const bl = document.getElementById('budgetList');
+    bl.innerHTML = CATS.map(c => `
+      <div class="budget-row">
+        <span class="budget-dot" style="background:${c.color}"></span>
+        <span class="budget-name">${c.name}</span>
+        <input
+          class="budget-input"
+          type="number"
+          min="0"
+          step="1"
+          inputmode="decimal"
+          placeholder="—"
+          value="${budgets[c.name] !== undefined ? budgets[c.name] : ''}"
+          onchange="setBudget('${c.name}', this.value)"
+          aria-label="Monthly budget for ${c.name}">
+      </div>
+    `).join('');
+  }
+
+  // ── Actions ───────────────────────────────────────────────────────────────
+
+  function setFilter(f, btn) {
+    currentFilter = f;
+    document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    render();
+  }
+
+  function showTab(tab, el) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('overview-section').style.display = tab === 'overview' ? '' : 'none';
+    document.getElementById('budgets-section').style.display  = tab === 'budgets'  ? '' : 'none';
+  }
+
+  function setBudget(cat, val) {
+    const n = parseFloat(val);
+    if (!isNaN(n) && n >= 0) budgets[cat] = n;
+    else delete budgets[cat];
+    saveData();
+    render();
+  }
+
+  // ── Modal ─────────────────────────────────────────────────────────────────
+
+  function openModal() {
+    // Populate category dropdown
+    const sel = document.getElementById('catSelect');
+    sel.innerHTML = CATS.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+    document.getElementById('amtInput').value  = '';
+    document.getElementById('noteInput').value = '';
+    document.getElementById('modalOverlay').classList.add('open');
+    setTimeout(() => document.getElementById('amtInput').focus(), 150);
+  }
+
+  function closeModal() {
+    document.getElementById('modalOverlay').classList.remove('open');
+  }
+
+  function savePurchase() {
+    const amt = parseFloat(document.getElementById('amtInput').value);
+    if (!amt || amt <= 0) {
+      document.getElementById('amtInput').focus();
+      return;
+    }
+    const cat  = document.getElementById('catSelect').value;
+    const note = document.getElementById('noteInput').value.trim();
+    purchases.push({ amount: amt, cat, note, date: new Date().toISOString() });
+    saveData();
+    closeModal();
+    render();
+  }
+
+  // Close modal on backdrop click
+  document.getElementById('modalOverlay').addEventListener('click', e => {
+    if (e.target === document.getElementById('modalOverlay')) closeModal();
+  });
+
+  // Close modal on Escape
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+  // ── Init ──────────────────────────────────────────────────────────────────
+  render();
+</script>
+</body>
+</html>
